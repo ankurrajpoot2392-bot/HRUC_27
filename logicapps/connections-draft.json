@@ -1,0 +1,38 @@
+{
+  "managedApiConnections": {
+    "office365-dbdcbbae": {
+      "connection": {
+        "name": "office365-dbdcbbae",
+        "id": "/subscriptions/6a490522-c578-4365-bf3a-2287d5845841/resourceGroups/HRUC-Automation-RG/providers/Microsoft.Web/connections/office365-dbdcbbae",
+        "type": "Microsoft.Web/connections"
+      },
+      "api": {
+        "name": "office365",
+        "displayName": "Office 365 Outlook",
+        "description": "Microsoft Office 365 is a cloud-based service that is designed to help meet your organization's needs for robust security, reliability, and user productivity.",
+        "iconUri": "https://static.powerapps.com/resource/ppcr/releases/v1.0.1831/1.0.1831.5067/office365/icon.png",
+        "brandColor": "#0078D4",
+        "category": "Standard",
+        "id": "/subscriptions/6a490522-c578-4365-bf3a-2287d5845841/providers/Microsoft.Web/locations/uksouth/managedApis/office365",
+        "type": "Microsoft.Web/locations/managedApis"
+      },
+      "connectionRuntimeUrl": "https://9ddab32be093a808.10.common.logic-uksouth.azure-apihub.net/apim/office365/e1a0639ca5904690bac9e617c15c28b5",
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      }
+    }
+  },
+  "serviceProviderConnections": {
+    "sql": {
+      "parameterValues": {
+        "connectionString": "@appsetting('sql_connectionString')"
+      },
+      "parameterSetName": "connectionString",
+      "serviceProvider": {
+        "id": "/serviceProviders/sql"
+      },
+      "displayName": "sql-email-templates"
+    }
+  },
+  "agentConnections": {}
+}

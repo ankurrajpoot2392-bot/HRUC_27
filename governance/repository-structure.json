@@ -1,0 +1,42 @@
+{
+  "allowed_top_level_directories": [
+    "apps",
+    "services",
+    "packages",
+    "mcp",
+    "data",
+    "infra",
+    "config",
+    "evaluation",
+    "docs",
+    "pipelines",
+    "scripts",
+    "governance"
+  ],
+  "required_use_case_backend_directories": [
+    "api",
+    "application",
+    "domain",
+    "infrastructure",
+    "agents",
+    "prompts",
+    "tools",
+    "workflows",
+    "contracts",
+    "tests"
+  ],
+  "reserved_shared_locations": [
+    "services/platform",
+    "packages/backend",
+    "packages/frontend",
+    "mcp/shared"
+  ],
+  "rules": [
+    "Use-case business logic must remain under services/use-cases/<use-case>.",
+    "The portal UI may contain presentation/orchestration code but not backend business rules.",
+    "Shared packages must not depend on a specific use case.",
+    "Agents cannot own authoritative workflow state or approval decisions.",
+    "Prompts must be externalised and version controlled.",
+    "Each directory must contain a README.md."
+  ]
+}

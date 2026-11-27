@@ -1,0 +1,21 @@
+{
+  "featureFlag": "usecase.budget.enabled",
+  "workflow": {
+    "name": "budget-approval",
+    "version": "1"
+  },
+  "agents": {
+    "intake": {
+      "enabled": true
+    },
+    "financeAnalysis": {
+      "enabled": true
+    },
+    "policyCheck": {
+      "enabled": true
+    },
+    "approvalSummary": {
+      "enabled": true
+    }
+  }
+}

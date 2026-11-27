@@ -1,0 +1,88 @@
+# =====================================================================
+# Reusable job: OWASP Dependency-Check (known CVEs in third-party libraries)
+# Used by: portal-ui.yml, functions.yml
+# Needs:   NVD_API_KEY (secret) from variable group "hruc-ci-secrets"
+# =====================================================================
+parameters:
+  - name: scanPath          # folder to scan, relative to repo root
+    type: string
+  - name: npmDir            # folder with package-lock.json for npm audit ('' = skip)
+    type: string
+    default: ''
+  - name: failOnCvss        # 11 = report-only, 7 = fail on High/Critical
+    type: string
+    default: '7'
+
+jobs:
+  - job: SecurityScan
+    displayName: Security scan (OWASP)
+    pool:
+      vmImage: ubuntu-24.04
+    variables:
+      owaspData: $(Pipeline.Workspace)/owasp-data
+      owaspReport: $(Build.ArtifactStagingDirectory)/owasp
+    steps:
+      - ${{ if ne(parameters.npmDir, '') }}:
+          - task: UseNode@1
+            displayName: Use Node 24.x
+            inputs:
+              version: 24.x
+          - script: npm audit --package-lock-only --audit-level=high || true
+            displayName: npm audit (report only)
+            workingDirectory: ${{ parameters.npmDir }}
+
+      # Keep the NVD database between runs (first run ~5-10 min, then ~1-2 min)
+      - task: Cache@2
+        displayName: Cache NVD database
+        inputs:
+          key: 'owasp-nvd | "$(Agent.OS)" | "$(Build.BuildNumber)"'
+          restoreKeys: |
+            owasp-nvd | "$(Agent.OS)"
+          path: $(owaspData)
+
+      - bash: |
+          set -euo pipefail
+          mkdir -p "$(owaspData)" "$(owaspReport)"
+
+          keyArg=""
+          if [ -n "${NVD_API_KEY:-}" ] && [[ "$NVD_API_KEY" != '$('* ]]; then
+            keyArg="--nvdApiKey $NVD_API_KEY"
+          else
+            echo "##vso[task.logissue type=warning]NVD_API_KEY not set - the NVD download will be very slow."
+          fi
+
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$(Build.SourcesDirectory):/src:ro" \
+            -v "$(owaspData):/usr/share/dependency-check/data" \
+            -v "$(owaspReport):/report" \
+            owasp/dependency-check:latest \
+            --project "$(Build.DefinitionName)" \
+            --scan "/src/${{ parameters.scanPath }}" \
+            --exclude "**/node_modules/**" \
+            --exclude "**/.vite/**" \
+            --exclude "**/dist/**" \
+            --exclude "**/.python_packages/**" \
+            --enableExperimental \
+            --format HTML --format JUNIT --format JSON \
+            --failOnCVSS ${{ parameters.failOnCvss }} \
+            --out /report \
+            $keyArg
+        displayName: OWASP Dependency-Check
+        env:
+          NVD_API_KEY: $(NVD_API_KEY)
+        continueOnError: true   # report-only while the first findings are reviewed
+
+      - task: PublishTestResults@2
+        displayName: Show findings in Tests tab
+        condition: always()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: '$(owaspReport)/*junit.xml'
+          testRunTitle: OWASP Dependency-Check
+          failTaskOnFailedTests: false
+
+      - publish: $(owaspReport)
+        displayName: Publish artefact (owasp-report)
+        artifact: owasp-report
+        condition: always()

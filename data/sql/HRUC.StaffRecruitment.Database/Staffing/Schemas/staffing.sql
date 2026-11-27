@@ -1,0 +1,3 @@
+CREATE SCHEMA [staffing]
+    AUTHORIZATION [dbo];
+GO

@@ -1,0 +1,205 @@
+# =====================================================================
+# HRUC Automation - Logic App Standard pipeline (workflows)
+# File: pipelines/azure-devops/logic-app.yml
+# Runs when workflow files change.
+# Finds the Logic App project folder (host.json + one sub-folder per
+# workflow containing workflow.json), zips it -> artefact "logicapp".
+# Skips cleanly while there are no workflows yet.
+#
+# Branch flow (same as portal-ui):
+#   feature/*  -> Build only
+#   develop    -> Build -> Deploy_DEV (only when enableDev = 'true')
+#   release/*  -> Build -> Deploy_UAT (approval on env "infra-uat")
+#   main       -> Build -> Deploy_PRD (approval on env "infra-prd")
+#
+# Project today: logicapps/  (host.json, connections.json, hruc-notifications/workflow.json)
+# Not deployed: workflow-designtime/, *-draft.json, *.csproj, local.settings.json
+# =====================================================================
+name: logic-app-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include: [develop, feature/*, release/*, main]   # main -> PRD
+  paths:
+    include:
+      - logicapps/*
+      - services/*
+      - workflows/*
+      - pipelines/azure-devops/logic-app.yml
+
+pr:
+  branches:
+    include: [develop, main]
+  paths:
+    include:
+      - logicapps/*
+      - services/*
+      - workflows/*
+
+variables:
+  - name: enableDev
+    value: 'false'                  # turn on when DEV has a Logic App
+  - name: devLogicApp
+    value: 'logic-dbrd-dev-uks-001'       # CONFIRM the DEV Logic App name in the Portal
+  - name: enableUat
+    value: 'true'
+
+stages:
+  - stage: Build
+    displayName: Build
+    jobs:
+      - job: Build
+        displayName: Logic App (workflows)
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - bash: |
+              set -euo pipefail
+              # A Logic App project = folder with host.json that has at least one */workflow.json
+              projects=""
+              for h in $(find logicapps services workflows -name host.json -not -path "*/node_modules/*" 2>/dev/null || true); do
+                d=$(dirname "$h")
+                if ls "$d"/*/workflow.json >/dev/null 2>&1; then projects="$projects $d"; fi
+              done
+              projects=$(echo $projects)
+
+              if [ -z "$projects" ]; then
+                echo "No Logic App project (host.json + */workflow.json) found yet. Skipping."
+                exit 0
+              fi
+              if [ $(echo "$projects" | wc -w) -gt 1 ]; then
+                echo "##vso[task.logissue type=error]More than one Logic App project found ($projects), but there is one Logic App. Keep one folder or extend this pipeline."
+                exit 1
+              fi
+
+              echo "Logic App project: $projects"
+              echo "Workflows:"; ls -d "$projects"/*/ | xargs -n1 basename
+              echo "##vso[task.setvariable variable=laProject]$projects"
+              echo "##vso[task.setvariable variable=hasWorkflows;isOutput=true]true"
+            name: find
+            displayName: Find the Logic App project
+
+          - bash: |
+              set -euo pipefail
+              out="$(Build.ArtifactStagingDirectory)/la"
+              mkdir -p "$out"
+              # copy everything except design-time / draft / local files
+              rsync -a --exclude 'workflow-designtime/' --exclude '*-draft.json' --exclude '*.csproj' \
+                       --exclude 'local.settings.json' --exclude '.funcignore' --exclude 'bin/' --exclude 'obj/' \
+                       "$(laProject)/" "$out/"
+              echo "Files to deploy:"; find "$out" -type f
+            displayName: Prepare workflow files
+            condition: and(succeeded(), eq(variables['find.hasWorkflows'], 'true'))
+
+          - task: ArchiveFiles@2
+            displayName: Zip workflows
+            condition: and(succeeded(), eq(variables['find.hasWorkflows'], 'true'))
+            inputs:
+              rootFolderOrFile: $(Build.ArtifactStagingDirectory)/la
+              includeRootFolder: false        # host.json must be at the root of the zip
+              archiveType: zip
+              archiveFile: $(Build.ArtifactStagingDirectory)/zip/logicapp-$(Build.BuildNumber).zip
+
+          - publish: $(Build.ArtifactStagingDirectory)/zip
+            displayName: Publish artefact (logicapp)
+            artifact: logicapp
+            condition: and(succeeded(), eq(variables['find.hasWorkflows'], 'true'))
+
+  # ---------------- Deploy to DEV (develop branch; OFF until DEV has a Logic App) ----------------
+  - ${{ if eq(variables.enableDev, 'true') }}:
+    - stage: Deploy_DEV
+      displayName: Deploy to DEV
+      dependsOn: Build
+      condition: >-
+        and(succeeded(),
+            eq(variables['Build.SourceBranch'], 'refs/heads/develop'),
+            eq(dependencies.Build.outputs['Build.find.hasWorkflows'], 'true'))
+      jobs:
+        - deployment: DeployLogicApp
+          displayName: Deploy to Logic App
+          environment: dev
+          pool:
+            vmImage: ubuntu-24.04
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - download: current
+                    artifact: logicapp
+
+                  - task: AzureFunctionApp@1
+                    displayName: Deploy zip to $(devLogicApp)
+                    inputs:
+                      azureSubscription: sc-ags-dev
+                      appType: workflowapp
+                      appName: $(devLogicApp)
+                      resourceGroupName: HRUC-Automation-RG
+                      package: $(Pipeline.Workspace)/logicapp/*.zip
+                      deploymentMethod: zipDeploy
+
+  # ---------------- Deploy to UAT (release/* only, approval on env "infra-uat") ----------------
+  - ${{ if eq(variables.enableUat, 'true') }}:
+    - stage: Deploy_UAT
+      displayName: Deploy to UAT
+      dependsOn: Build
+      condition: >-
+        and(succeeded(),
+            startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'),
+            eq(dependencies.Build.outputs['Build.find.hasWorkflows'], 'true'))
+      jobs:
+        - deployment: DeployLogicApp
+          displayName: Deploy to Logic App
+          environment: infra-uat
+          pool:
+            name: hruc-automation-uat       # self-hosted agent inside the UAT VNet (reaches private endpoints)
+          workspace:
+            clean: all                        # self-hosted agent keeps old files; start each run clean
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - download: current
+                    artifact: logicapp
+
+                  - task: AzureFunctionApp@1
+                    displayName: Deploy zip to logic-dbrd-workflow-uat-uks-001
+                    inputs:
+                      azureSubscription: sc-dashboard-uat
+                      appType: workflowapp            # Logic App Standard
+                      appName: logic-dbrd-workflow-uat-uks-001
+                      resourceGroupName: HRUC-Automation-UAT-RG
+                      package: $(Pipeline.Workspace)/logicapp/*.zip
+                      deploymentMethod: zipDeploy
+
+  # ---------------- Deploy to PRD (main only, approval on env "infra-prd") ----------------
+  - stage: Deploy_PRD
+    displayName: Deploy to PRD
+    dependsOn: Build
+    condition: >-
+      and(succeeded(),
+          eq(variables['Build.SourceBranch'], 'refs/heads/main'),
+          eq(dependencies.Build.outputs['Build.find.hasWorkflows'], 'true'))
+    jobs:
+      - deployment: DeployLogicApp
+        displayName: Deploy to Logic App
+        environment: infra-prd
+        pool:
+          name: hruc-automation-prd       # self-hosted agent inside the PRD VNet
+        workspace:
+          clean: all
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: logicapp
+
+                - task: AzureFunctionApp@1
+                  displayName: Deploy zip to logic-dbrd-workflow-prd-uks-001
+                  inputs:
+                    azureSubscription: sc-dashboard-prd
+                    appType: workflowapp            # Logic App Standard
+                    appName: logic-dbrd-workflow-prd-uks-001
+                    resourceGroupName: HRUC-Automation-PRD-RG
+                    package: $(Pipeline.Workspace)/logicapp/*.zip
+                    deploymentMethod: zipDeploy

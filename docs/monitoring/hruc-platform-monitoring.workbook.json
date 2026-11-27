@@ -1,0 +1,317 @@
+{
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json",
+  "version": "Notebook/1.0",
+  "fallbackResourceIds": [
+    "/subscriptions/6a490522-c578-4365-bf3a-2287d5845841/resourceGroups/HRUC-Automation-RG/providers/Microsoft.OperationalInsights/workspaces/law-dashboard-dev-uks-001"
+  ],
+  "items": [
+    {
+      "type": 1,
+      "name": "title",
+      "content": {
+        "json": "# HRUC Platform Health\nAPI and workflow availability, latency, and actionable failures across the last 24 hours."
+      }
+    },
+    {
+      "type": 1,
+      "name": "kpi-heading",
+      "content": {
+        "json": "## At a glance\nCounts are telemetry events, not unique users or transactions. Sampling and ingestion delay can affect totals."
+      }
+    },
+    {
+      "type": 3,
+      "name": "health-kpis",
+      "customWidth": "100",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let totalRequests = toscalar(AppRequests | where TimeGenerated > ago(24h) | summarize count());\nlet failedRequests = toscalar(AppRequests | where TimeGenerated > ago(24h) | summarize countif(Success == false));\nlet apiFailures = toscalar(AppExceptions | where TimeGenerated > ago(24h) | where tostring(Properties.appName) == 'HRUC Portal UI' and tostring(Properties.source) in~ ('axios', 'fetch-api-client', 'user-detail', 'microsoft-graph') | summarize count());\nlet dependenciesFailed = toscalar(AppDependencies | where TimeGenerated > ago(24h) | summarize countif(Success == false));\nlet portalProfileFetches = toscalar(AppEvents | where TimeGenerated > ago(24h) | where Name == 'EntraProfileDiagnostic' and tostring(Properties.appName) == 'HRUC Portal UI' | summarize count());\nlet platformErrors = toscalar(DashboardEvents_CL | where TimeGenerated > ago(24h) | extend SeverityValue = tostring(column_ifexists('Severity', column_ifexists('Severity_s', ''))) | summarize countif(SeverityValue in~ ('Error', 'Critical', 'Fatal')));\nlet successRate = iff(totalRequests == 0, 0.0, round(100.0 * (totalRequests - failedRequests) / totalRequests, 2));\nprint Metric='Requests', Value=todouble(totalRequests)\n| union (print Metric='Failed requests', Value=todouble(failedRequests))\n| union (print Metric='Request success %', Value=successRate)\n| union (print Metric='Client-reported API failures', Value=todouble(apiFailures))\n| union (print Metric='Failed dependencies', Value=todouble(dependenciesFailed))\n| union (print Metric='Profile fetches', Value=todouble(portalProfileFetches))\n| union (print Metric='Platform errors', Value=todouble(platformErrors))",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": false,
+          "titleContent": { "columnMatch": "Metric", "formatter": 1 },
+          "leftContent": {
+            "columnMatch": "Value",
+            "formatter": 12,
+            "formatOptions": { "palette": "auto" },
+            "numberFormat": { "unit": 17, "options": { "maximumSignificantDigits": 4, "maximumFractionDigits": 2 } }
+          }
+        }
+      }
+    },
+    {
+      "type": 1,
+      "name": "request-health-heading",
+      "content": { "json": "## API health\nUse the role and endpoint breakdowns to identify where failures and latency are concentrated." }
+    },
+    {
+      "type": 3,
+      "name": "request-health-by-role",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests\n| where TimeGenerated > ago(24h)\n| summarize Requests=count(), Failed=countif(Success == false), FailurePct=round(100.0 * countif(Success == false) / count(), 2), AvgMs=round(avg(DurationMs), 0), P95Ms=round(percentile(DurationMs, 95), 0) by AppRoleName\n| order by Failed desc, P95Ms desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "name": "top-failing-endpoints",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests\n| where TimeGenerated > ago(24h)\n| summarize Requests=count(), Failed=countif(Success == false), P95Ms=round(percentile(DurationMs, 95), 0) by Name, ResultCode\n| where Failed > 0\n| top 15 by Failed desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "request-volume-trend",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests\n| where TimeGenerated > ago(24h)\n| summarize Requests=count(), Failed=countif(Success == false) by TimeGenerated=bin(TimeGenerated, 30m)\n| order by TimeGenerated asc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "latency-trend",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests\n| where TimeGenerated > ago(24h)\n| summarize AverageMs=round(avg(DurationMs), 0), P95Ms=round(percentile(DurationMs, 95), 0) by TimeGenerated=bin(TimeGenerated, 30m)\n| order by TimeGenerated asc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 1,
+      "name": "failure-triage-heading",
+      "content": { "json": "## Client-reported API failures\nThese are explicit portal/API-client failure events. Endpoint values are sanitized by the client; request and response bodies are intentionally excluded." }
+    },
+    {
+      "type": 3,
+      "name": "api-failures-by-kind",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppExceptions\n| where TimeGenerated > ago(24h)\n| extend AppName=tostring(Properties.appName), Source=tostring(Properties.source), FailureType=tostring(Properties.failureType), Status=tostring(Properties.status), Endpoint=tostring(Properties.endpoint), Method=tostring(Properties.method)\n| where AppName == 'HRUC Portal UI' and Source in~ ('axios', 'fetch-api-client', 'user-detail', 'microsoft-graph')\n| summarize Failures=count() by AppName, Source, FailureType, Status\n| order by Failures desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "recent-api-failures",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppExceptions\n| where TimeGenerated > ago(24h)\n| extend AppName=tostring(Properties.appName), CorrelationId=tostring(Properties.correlationId), Source=tostring(Properties.source), FailureType=tostring(Properties.failureType), Status=tostring(Properties.status), Endpoint=tostring(Properties.endpoint), Method=tostring(Properties.method), Level=tostring(Properties.logLevel)\n| where AppName == 'HRUC Portal UI' and Source in~ ('axios', 'fetch-api-client', 'user-detail', 'microsoft-graph')\n| project TimeGenerated, AppName, AppRoleName, CorrelationId, Source, Method, Endpoint, Status, FailureType, Level, OperationId\n| top 100 by TimeGenerated desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "name": "dependency-health",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppDependencies\n| where TimeGenerated > ago(24h)\n| summarize Calls=count(), Failed=countif(Success == false), FailurePct=round(100.0 * countif(Success == false) / count(), 2), P95Ms=round(percentile(DurationMs, 95), 0) by DependencyType, Target, ResultCode\n| order by Failed desc, P95Ms desc\n| take 20",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "name": "correlated-api-failure-context",
+      "customWidth": "100",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let portalFailures = AppExceptions\n| where TimeGenerated > ago(24h)\n| extend AppName=tostring(Properties.appName), CorrelationId=tostring(Properties.correlationId), Source=tostring(Properties.source), Method=tostring(Properties.method), Endpoint=tostring(Properties.endpoint), Status=tostring(Properties.status), FailureType=tostring(Properties.failureType)\n| where AppName == 'HRUC Portal UI' and Source in~ ('axios', 'fetch-api-client', 'user-detail') and isnotempty(CorrelationId)\n| project CorrelationId, FailureTime=TimeGenerated, AppName, Source, Method, Endpoint, Status, FailureType;\nlet functionTraces = AppTraces\n| where TimeGenerated > ago(24h)\n| extend CorrelationId=iff(isempty(tostring(Properties.ClientCorrelationId)), tostring(Properties.CorrelationId), tostring(Properties.ClientCorrelationId)), FunctionName=tostring(Properties.FunctionName)\n| where isnotempty(CorrelationId)\n| summarize ApiTraceCount=count(), FunctionNames=make_set(FunctionName, 5), LastApiTrace=max(TimeGenerated), MaxTraceSeverity=max(SeverityLevel) by CorrelationId;\nlet platformEvents = DashboardEvents_CL\n| where TimeGenerated > ago(24h)\n| extend CorrelationId=tostring(column_ifexists('CorrelationId', column_ifexists('CorrelationId_s', ''))), Service=tostring(column_ifexists('ServiceName', column_ifexists('ServiceName_s', ''))), Operation=tostring(column_ifexists('OperationName', column_ifexists('OperationName_s', ''))), EventType=tostring(column_ifexists('EventType', column_ifexists('EventType_s', ''))), Severity=tostring(column_ifexists('Severity', column_ifexists('Severity_s', '')))\n| where isnotempty(CorrelationId)\n| summarize PlatformEventCount=count(), Services=make_set(Service, 5), Operations=make_set(Operation, 5), EventTypes=make_set(EventType, 5), PlatformSeverities=make_set(Severity, 5) by CorrelationId;\nportalFailures\n| join kind=leftouter functionTraces on CorrelationId\n| join kind=leftouter platformEvents on CorrelationId\n| project FailureTime, AppName, Source, Method, Endpoint, Status, FailureType, CorrelationId, FunctionNames, ApiTraceCount, PlatformEventCount, Services, Operations, EventTypes, PlatformSeverities\n| order by FailureTime desc\n| take 100",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "name": "dependency-failure-trend",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppDependencies\n| where TimeGenerated > ago(24h)\n| summarize Calls=count(), Failed=countif(Success == false) by TimeGenerated=bin(TimeGenerated, 30m)\n| order by TimeGenerated asc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 1,
+      "name": "portal-heading",
+      "content": { "json": "## Portal telemetry\nBrowser profile diagnostics include personal information in custom dimensions. This workbook shows counts only; restrict access to the underlying telemetry." }
+    },
+    {
+      "type": 3,
+      "name": "portal-events-over-time",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppEvents\n| where TimeGenerated > ago(24h)\n| where tostring(Properties.appName) == 'HRUC Portal UI'\n| summarize Events=count() by Name, TimeGenerated=bin(TimeGenerated, 30m)\n| order by TimeGenerated asc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "profile-fetch-counts",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppEvents\n| where TimeGenerated > ago(24h)\n| where Name == 'EntraProfileDiagnostic' and tostring(Properties.appName) == 'HRUC Portal UI'\n| summarize ProfileFetches=count() by TimeGenerated=bin(TimeGenerated, 30m)\n| order by TimeGenerated asc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 1,
+      "name": "logic-heading",
+      "content": { "json": "## Logic Apps Standard\nRole predicates are parenthesized so success filtering applies to both role-name alternatives. These are Application Insights operations, not authoritative workflow run-history records." }
+    },
+    {
+      "type": 3,
+      "name": "logic-operation-health",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests\n| where TimeGenerated > ago(24h)\n| where (AppRoleName contains 'logic' or AppRoleName contains 'workflow')\n| summarize Operations=count(), Failed=countif(Success == false), FailurePct=round(100.0 * countif(Success == false) / count(), 2), P95Ms=round(percentile(DurationMs, 95), 0) by Name, ResultCode\n| order by Failed desc, P95Ms desc\n| take 20",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "name": "logic-recent-failures",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests\n| where TimeGenerated > ago(24h)\n| where (AppRoleName contains 'logic' or AppRoleName contains 'workflow') and Success == false\n| project TimeGenerated, AppRoleName, Name, ResultCode, DurationMs, OperationId\n| top 100 by TimeGenerated desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "name": "logic-traces-by-severity",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppTraces\n| where TimeGenerated > ago(24h)\n| where (AppRoleName contains 'logic' or AppRoleName contains 'workflow')\n| summarize Traces=count() by SeverityLevel\n| order by SeverityLevel desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "logic-dependency-failures",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppDependencies\n| where TimeGenerated > ago(24h)\n| where (AppRoleName contains 'logic' or AppRoleName contains 'workflow') and Success == false\n| summarize Failures=count(), P95Ms=round(percentile(DurationMs, 95), 0) by DependencyType, Target, ResultCode\n| top 15 by Failures desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 1,
+      "name": "platform-events-heading",
+      "content": { "json": "## Structured platform events\nCustom events from DashboardEvents_CL, separated by service and severity for operational triage." }
+    },
+    {
+      "type": 3,
+      "name": "platform-event-severity",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DashboardEvents_CL\n| where TimeGenerated > ago(24h)\n| extend SeverityValue=tostring(column_ifexists('Severity', column_ifexists('Severity_s', 'Unknown'))), ServiceValue=tostring(column_ifexists('ServiceName', column_ifexists('ServiceName_s', 'Unknown')))\n| summarize Events=count() by SeverityValue, ServiceValue\n| order by Events desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "recent-platform-errors",
+      "customWidth": "50",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "DashboardEvents_CL\n| where TimeGenerated > ago(24h)\n| extend SeverityValue=tostring(column_ifexists('Severity', column_ifexists('Severity_s', ''))), ServiceValue=tostring(column_ifexists('ServiceName', column_ifexists('ServiceName_s', ''))), ComponentValue=tostring(column_ifexists('Component', column_ifexists('Component_s', ''))), EventTypeValue=tostring(column_ifexists('EventType', column_ifexists('EventType_s', ''))), OperationValue=tostring(column_ifexists('OperationName', column_ifexists('OperationName_s', ''))), OutcomeValue=tostring(column_ifexists('Outcome', column_ifexists('Outcome_s', ''))), StatusValue=tostring(column_ifexists('StatusCode', column_ifexists('StatusCode_d', ''))), CorrelationValue=tostring(column_ifexists('CorrelationId', column_ifexists('CorrelationId_s', '')))\n| where SeverityValue in~ ('Error', 'Critical', 'Fatal')\n| project TimeGenerated, Severity=SeverityValue, Service=ServiceValue, Component=ComponentValue, EventType=EventTypeValue, Operation=OperationValue, Outcome=OutcomeValue, StatusCode=StatusValue, CorrelationId=CorrelationValue\n| top 100 by TimeGenerated desc",
+        "size": 0,
+        "timeContext": { "durationMs": 86400000 },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 1,
+      "name": "interpretation-heading",
+      "content": {
+        "json": "## Interpretation and data notes\n- Portal telemetry uses AppName=HRUC Portal UI and the Application Insights cloud role HRUC Portal UI. API failures carry a per-request CorrelationId.\n- Functions traces and DashboardEvents_CL include that CorrelationId and the function name; use the correlated-failure panel to match client failures to server-side execution context. InvocationId remains available separately in structured events.\n- AppRequests, AppExceptions, AppDependencies, AppEvents and AppTraces aggregate telemetry connected to this workspace; use AppRoleName only where it is populated and verified.\n- EntraProfileDiagnostic custom dimensions contain user profile PII. The profile panel intentionally shows counts only; apply least-privilege access and retention controls to the workspace.\n- A profile-fetch count is not a unique-user count. Sampling, SDK initialization timing and ingestion delay can affect event totals.\n- Logic Apps Application Insights records are not equivalent to workflow run history. Use Logic Apps diagnostic logs or run history for action-level outcomes.\n- For browser-to-Functions correlation, the Functions app CORS policy must permit the X-Correlation-ID request header and response header. Do not add access tokens or full request/response bodies to telemetry."
+      }
+    }
+  ]
+}

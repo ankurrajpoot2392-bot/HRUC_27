@@ -1,0 +1,6 @@
+{
+  "GRAPH_SENDMAIL_URL": {
+    "type": "String",
+    "value": "@appsetting('GRAPH_SENDMAIL_URL')"
+  }
+}

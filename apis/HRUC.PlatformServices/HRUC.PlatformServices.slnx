@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HRUC.Audit.Persistence/HRUC.Audit.Persistence.csproj" />
+    <Project Path="src/HRUC.LoggingAndAudit/HRUC.LoggingAndAudit.csproj" />
+    <Project Path="src/HRUC.PlatformServices.Functions/HRUC.PlatformServices.Functions.csproj" />
+    <Project Path="src/HRUC.Staffing/HRUC.Staffing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HRUC.PlatformServices.Tests/HRUC.PlatformServices.Tests.csproj" />
+  </Folder>
+
+</Solution>

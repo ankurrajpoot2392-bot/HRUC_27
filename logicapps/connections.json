@@ -1,0 +1,21 @@
+{
+  "managedApiConnections": {},
+  "serviceProviderConnections": {
+    "sql": {
+      "displayName": "sql-email-templates",
+      "parameterSetName": "ManagedServiceIdentity",
+      "parameterValues": {
+        "authProvider": {
+          "Type": "ManagedServiceIdentity"
+        },
+        "serverName": "@appsetting('SQL_SERVER_NAME')",
+        "databaseName": "@appsetting('SQL_DATABASE_NAME')",
+        "managedIdentityType": "SystemAssigned"
+      },
+      "serviceProvider": {
+        "id": "/serviceProviders/sql"
+      }
+    }
+  },
+  "agentConnections": {}
+}

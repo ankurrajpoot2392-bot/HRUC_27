@@ -1,0 +1,12 @@
+{
+  "use_case": "budget-approval",
+  "prompts": [
+    {
+      "id": "example-agent-system",
+      "version": "0.1.0",
+      "file": "example-agent-system.md",
+      "owner": "CHANGE_ME",
+      "status": "draft"
+    }
+  ]
+}

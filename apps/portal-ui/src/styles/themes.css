@@ -1,0 +1,224 @@
+/* Theme colours only: no layout, navigation, auth or request behaviour changes. */
+:root[data-theme="dark"] {
+  --bg: #11111b;
+  --card: #1c1b2b;
+  --ink: #f0edf7;
+  --muted: #b7b1c8;
+  --line: #393447;
+  --shadow: 0 18px 55px #00000040;
+  --shadow-sm: 0 7px 24px #00000030;
+  --request-control: #151421;
+  --request-elevated: #252235;
+  --request-focus: #b69af7;
+  --request-primary: #b69af7;
+  --request-primary-hover: #c9b2ff;
+  --request-primary-ink: #23173a;
+}
+
+/* The existing app combines legacy CSS and important Tailwind utilities.
+   Theme-layer important rules override utility colours without changing markup. */
+@layer theme {
+  :root[data-theme="dark"] .role-ui-dialog { background-color: var(--card) !important; color: var(--ink) !important; }
+  :root[data-theme="dark"] .role-ui-select { color-scheme: dark; }
+  :root[data-theme="dark"] .role-ui-choice input { accent-color: #b69af7; }
+  :root[data-theme="dark"] :is(.role-ui-dialog, .role-ui-switcher) :is(button, input, select):focus-visible { outline-color: #b69af7 !important; }
+  :root[data-theme="dark"] .role-ui-dialog button[aria-label^="Close"]:focus-visible { outline-color: white !important; }
+  :root[data-theme="dark"] .role-ui-secondary { border-color: #b69af7 !important; }
+  .request-grid-sort[data-sorted] { background-color: #f3edf8 !important; color: #402060 !important; }
+  :root[data-theme="dark"] .request-grid-sort { color: var(--muted) !important; }
+  :root[data-theme="dark"] .request-grid-sort:is(:hover, [data-sorted]),
+  :root[data-theme="dark"] .request-grid-clear:hover { background-color: #34294b !important; color: #dac5ff !important; }
+  :root[data-theme="dark"] .request-grid :is(.request-grid-sort, .request-grid-clear):focus-visible { outline-color: #b69af7 !important; }
+  :root[data-theme="dark"] .request-grid tbody tr { border-color: var(--line) !important; }
+  :root[data-theme="dark"] .request-grid tbody tr:hover { background-color: #34294b !important; }
+  :root[data-theme="dark"] .column-visibility :is(.column-visibility-trigger, .column-visibility-reset, .column-visibility-option):hover { background-color: #34294b !important; }
+  :root[data-theme="dark"] .column-visibility input[type="checkbox"] { color-scheme: dark; accent-color: #b69af7; }
+  :root[data-theme="dark"] .column-visibility :is(button, input):focus-visible { outline-color: #b69af7 !important; }
+  .header-icon { transition: background-color 160ms ease, color 160ms ease; }
+  .header-icon:hover { background-color: #ede9fe !important; color: #6944bd !important; }
+  :root[data-theme="dark"] .header-icon {
+    color: #bc9fff !important;
+  }
+  :root[data-theme="dark"] .header-icon:hover { background-color: #3b2e50 !important; color: #dccbff !important; }
+  :root[data-theme="dark"] body { background: #11111b !important; color: #f0edf7 !important; }
+
+  :root[data-theme="dark"] :is(
+    [class~="bg-white"], .card, .topbar, .login-shell, .modal, .btn-secondary, .arrow,
+    .field input, .field select, .field textarea, .app-context-select
+  ) { background-color: #1c1b2b !important; color: #f0edf7 !important; }
+
+  :root[data-theme="dark"] :is(
+    [class~="bg-[#f6f7f9]"], [class~="bg-[#f8f6fb]"], [class~="bg-[#fafbfc]"],
+    [class~="bg-[#f9fafb]"], [class~="bg-gray-50"], [class~="bg-gray-100"],
+    [class~="bg-[#f3f4f6]"], [class~="bg-[#f0f0f5]"], [class~="bg-[#f7f9fa]"],
+    .reason, .checkline, .locked-row, .table th
+  ) { background-color: #242233 !important; }
+
+  :root[data-theme="dark"] :is([class~="bg-[#f5f6fa]"], [class~="bg-[#e7e8ec]"], [class~="bg-[#e5e7eb]"], .disabled-app) {
+    background-color: #292736 !important;
+  }
+
+  :root[data-theme="dark"] :is(
+    [class~="bg-[#ede6f6]"], [class~="bg-[#e5e2ff]"], [class~="bg-[#ede9fe]"],
+    [class~="bg-[#f3edf8]"], [class~="bg-[#f5f3ff]"], [class~="bg-[#f5f5ff]"],
+    .notice, .scope-banner
+  ) { background-color: #34294b !important; }
+
+  :root[data-theme="dark"] :is([class~="bg-[#e2efff]"], [class~="bg-blue-50"], [class~="bg-blue-100"]) { background-color: #233650 !important; }
+  :root[data-theme="dark"] :is([class~="bg-[#d1fae5]"], [class~="bg-green-50"], [class~="bg-green-100"]) { background-color: #183d32 !important; }
+  :root[data-theme="dark"] :is([class~="bg-[#fef2f2]"], [class~="bg-red-50"], [class~="bg-red-100"]) { background-color: #44252f !important; }
+  :root[data-theme="dark"] :is([class~="bg-[#fef3c7]"], [class~="bg-[#fef9c3]"], [class~="bg-[#fffbeb]"], [class~="bg-amber-50"], [class~="bg-yellow-50"]) { background-color: #40331d !important; }
+
+  :root[data-theme="dark"] [class~="odd:bg-[#f7f9fa]"]:nth-child(odd) { background-color: #242233 !important; }
+  :root[data-theme="dark"] [class~="even:bg-white"]:nth-child(even) { background-color: #1c1b2b !important; }
+  :root[data-theme="dark"] :is([class~="hover:bg-gray-50"], [class~="hover:bg-gray-100"], [class~="hover:bg-[#f3f4f6]"], [class~="hover:bg-[#f9fafb]"]):hover { background-color: #353044 !important; }
+  :root[data-theme="dark"] [class~="hover:bg-[#e8dbf3]"]:hover { background-color: #49375f !important; }
+
+  :root[data-theme="dark"] :is(
+    [class~="text-black"], [class~="text-[#090909]"], [class~="text-[#111]"],
+    [class~="text-[#1a1a2e]"], [class~="text-[#252627]"], [class~="text-[#253354]"],
+    [class~="text-[#374151]"], [class~="text-[#404040]"], [class~="text-gray-900"],
+    [class~="text-gray-800"], [class~="text-gray-700"], .page-head h1, .detail-top h2,
+    .table td, .table td strong, .field label, .user-context-fields dd
+  ) { color: #f0edf7 !important; }
+
+  :root[data-theme="dark"] :is(
+    [class~="text-[#4e5d80]"], [class~="text-[#555]"], [class~="text-[#606060]"],
+    [class~="text-[#666]"], [class~="text-[#6b7280]"], [class~="text-[#737373]"],
+    [class~="text-[#777]"], [class~="text-[#888]"], [class~="text-[#7b8cad]"],
+    [class~="text-gray-600"], [class~="text-gray-500"], .crumb, .meta span, .mini,
+    .notice, .reason, .scope-banner strong, .scope-banner span, .locked-row strong,
+    .k-label, .field-help, .info-item small, .detail-top p, .summary-line span
+  ) { color: #b7b1c8 !important; }
+
+  :root[data-theme="dark"] :is([class~="text-[#b0b0b0]"], [class~="text-[#b5b5b5]"], [class~="text-[#b6b6b6]"], [class~="text-[#9ca3af]"], [class~="text-gray-400"]) { color: #9d97ad !important; }
+  :root[data-theme="dark"] :is([class~="text-[#402060]"], [class~="text-[#5b2c91]"], [class~="text-purple-700"], .btn-ghost) { color: #c5afff !important; }
+  :root[data-theme="dark"] .btn-ghost:hover { background-color: #34294b !important; }
+  :root[data-theme="dark"] :is([class~="text-[#b91c1c]"], [class~="text-red-700"], [class~="text-red-800"], .error-msg) { color: #ffabb8 !important; }
+  :root[data-theme="dark"] :is([class~="text-[#78350f]"], [class~="text-[#92400e]"], [class~="text-[#d97706]"], [class~="text-amber-800"]) { color: #f7d58e !important; }
+  :root[data-theme="dark"] :is([class~="text-[#059669]"], [class~="text-green-700"], [class~="text-green-800"]) { color: #8ce0bd !important; }
+
+  :root[data-theme="dark"] :is(
+    [class~="border-[#cfe3d1]"], [class~="border-[#d1d5db]"], [class~="border-[#d8ddec]"],
+    [class~="border-[#dae1eb]"], [class~="border-[#ddd6fe]"], [class~="border-[#e5e7eb]"],
+    [class~="border-[#e8eaf0]"], [class~="border-[#e9e9ed]"], [class~="border-[#ededed]"],
+    [class~="border-[#f0f0f5]"], [class~="border-[#f5f5f5]"], [class~="border-gray-100"],
+    [class~="border-gray-200"], [class~="border-gray-300"], .card, .topbar, .table td,
+    .field input, .field select, .field textarea, .checkline, .modal, .notice, .scope-banner
+  ) { border-color: #393447 !important; }
+
+  :root[data-theme="dark"] input::placeholder,
+  :root[data-theme="dark"] textarea::placeholder { color: #9d97ad !important; opacity: 1; }
+
+  :root[data-theme="dark"] .request-history [class~="text-blue-700"] { color: #b7cbff !important; }
+  :root[data-theme="dark"] .request-history [class~="bg-amber-100"] { background-color: #59451c !important; }
+  :root[data-theme="dark"] .request-history [class~="bg-[#d8ddec]"] { background-color: #494357 !important; }
+  :root[data-theme="dark"] .request-action-panel input[type="date"] { color-scheme: dark; }
+
+  /* Request detail, history and action UI share the existing theme switcher. */
+  :root[data-theme="dark"] .request-detail-view {
+    color: var(--ink) !important;
+    --request-status-bg: #253a58;
+    --request-status-text: #c3d7ff;
+    --request-status-accent: #94b9ff;
+    --request-event-bg: #202539;
+  }
+
+  :root[data-theme="dark"] .request-detail-view :is(.request-summary, .request-panel) {
+    background-color: var(--card) !important;
+    border-color: var(--line) !important;
+    color: var(--ink) !important;
+  }
+
+  :root[data-theme="dark"] .request-detail-view .request-tab {
+    color: var(--muted) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-tab[aria-selected="true"] {
+    color: var(--request-focus) !important;
+    border-bottom-color: var(--request-focus) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view :is(a, button, input, select, textarea):focus-visible {
+    outline-color: var(--request-focus) !important;
+  }
+
+  :root[data-theme="dark"] .request-detail-view .request-control,
+  :root[data-theme="dark"] .request-detail-view .request-control option {
+    background-color: var(--request-control) !important;
+    border-color: #5b526d !important;
+    color: var(--ink) !important;
+    color-scheme: dark;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-control:focus-visible {
+    border-color: var(--request-focus) !important;
+    box-shadow: 0 0 0 3px #b69af733 !important;
+  }
+  :root[data-theme="dark"] .request-detail-view :is(.request-upload-area, .request-file-chip) {
+    background-color: var(--request-elevated) !important;
+    border-color: #5b526d !important;
+  }
+  :root[data-theme="dark"] .request-detail-view :is(.request-upload-area, .request-remove-file):hover {
+    background-color: #34294b !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-upload-area:focus-within {
+    outline-color: var(--request-focus) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-primary-button {
+    background-color: var(--request-primary) !important;
+    color: var(--request-primary-ink) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-primary-button:hover:not(:disabled) {
+    background-color: var(--request-primary-hover) !important;
+  }
+
+  :root[data-theme="dark"] .request-detail-view [data-status="rejected"] {
+    --request-status-bg: #4a2632;
+    --request-status-text: #ffb1bf;
+    --request-status-accent: #f48197;
+    --request-event-bg: #35212b;
+  }
+  :root[data-theme="dark"] .request-detail-view :is([data-status="returned"], [data-status="pending"]) {
+    --request-status-bg: #47371d;
+    --request-status-text: #f9d48f;
+    --request-status-accent: #edb557;
+    --request-event-bg: #30291f;
+  }
+  :root[data-theme="dark"] .request-detail-view :is([data-status="approved"], [data-status="approved by finance reviewer"]) {
+    --request-status-bg: #193c32;
+    --request-status-text: #96e5c0;
+    --request-status-accent: #70dca8;
+    --request-event-bg: #1c302b;
+  }
+  :root[data-theme="dark"] .request-detail-view [data-status="awaiting business justification"] {
+    --request-status-bg: #36294f;
+    --request-status-text: #dac5ff;
+    --request-status-accent: #bd9bff;
+    --request-event-bg: #292239;
+  }
+  :root[data-theme="dark"] .request-detail-view [data-status="draft"] {
+    --request-status-bg: #343044;
+    --request-status-text: #ded7ef;
+    --request-status-accent: #bdb3ce;
+    --request-event-bg: #252231;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-status-badge {
+    background-color: var(--request-status-bg) !important;
+    color: var(--request-status-text) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-history-event {
+    background-color: var(--request-event-bg) !important;
+    border-color: var(--line) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-history-event:is([data-status="rejected"], [data-status="returned"]) {
+    border-left-color: var(--request-status-accent) !important;
+  }
+  :root[data-theme="dark"] .request-detail-view .request-history-dot {
+    background-color: var(--request-status-accent) !important;
+  }
+  :root[data-theme="dark"] .request-view-link {
+    background-color: var(--request-elevated) !important;
+    border-color: #5b526d !important;
+    color: var(--request-focus) !important;
+    outline-color: var(--request-focus) !important;
+  }
+  :root[data-theme="dark"] .request-view-link:hover { background-color: #34294b !important; }
+}

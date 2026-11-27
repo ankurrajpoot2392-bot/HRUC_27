@@ -1,0 +1,123 @@
+├── apps/
+  ├── portal-ui/
+    ├── src/
+      ├── app-shell/
+      ├── shared/
+      ├── use-cases/
+    ├── tests/
+      ├── e2e/
+      ├── integration/
+      ├── unit/
+├── config/
+  ├── feature-flags/
+  ├── platform/
+  ├── policies/
+  ├── use-cases/
+    ├── budget-approval/
+    ├── staffing-request/
+├── data/
+  ├── blob/
+    ├── container-definitions/
+  ├── config/
+  ├── search/
+    ├── index-definitions/
+  ├── sql/
+    ├── migrations/
+    ├── seed/
+├── docs/
+  ├── architecture/
+    ├── decisions/
+  ├── development/
+  ├── runbooks/
+  ├── security/
+  ├── use-cases/
+    ├── budget-approval/
+    ├── staffing-request/
+├── evaluation/
+  ├── datasets/
+    ├── budget-approval/
+    ├── staffing-request/
+  ├── harness/
+  ├── results/
+  ├── scenarios/
+    ├── budget-approval/
+    ├── staffing-request/
+├── governance/
+├── infra/
+  ├── environments/
+    ├── dev/
+    ├── preprod/
+    ├── prod/
+    ├── test/
+  ├── modules/
+    ├── api-management/
+    ├── data/
+    ├── foundry/
+    ├── functions/
+    ├── identity/
+    ├── messaging/
+    ├── monitoring/
+    ├── networking/
+    ├── security/
+├── mcp/
+  ├── servers/
+    ├── audit/
+    ├── cost-centre/
+    ├── document-evidence/
+    ├── hr-policy/
+    ├── notification/
+    ├── reporting/
+    ├── request-history/
+    ├── staffing-integration/
+  ├── shared/
+├── packages/
+  ├── backend/
+    ├── contracts/
+    ├── data-access/
+    ├── feature-flags/
+    ├── logging/
+    ├── observability/
+    ├── security/
+    ├── testing/
+  ├── frontend/
+    ├── api-sdk/
+    ├── auth/
+    ├── design-system/
+    ├── use-case-sdk/
+├── pipelines/
+  ├── azure-devops/
+  ├── github-actions/
+├── scripts/
+├── services/
+  ├── platform/
+    ├── agent-runtime/
+    ├── audit/
+    ├── integration-handler/
+    ├── mcp-gateway/
+    ├── notifications/
+    ├── reporting/
+    ├── request-api/
+    ├── validation/
+  ├── use-cases/
+    ├── budget-approval/
+      ├── agents/
+      ├── api/
+      ├── application/
+      ├── contracts/
+      ├── domain/
+      ├── infrastructure/
+      ├── prompts/
+      ├── tests/
+      ├── tools/
+      ├── workflows/
+    ├── staffing-request/
+      ├── agents/
+      ├── api/
+      ├── application/
+      ├── contracts/
+      ├── domain/
+      ├── infrastructure/
+      ├── prompts/
+      ├── tests/
+      ├── tools/
+      ├── workflows/

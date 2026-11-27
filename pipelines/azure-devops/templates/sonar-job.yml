@@ -1,0 +1,67 @@
+# =====================================================================
+# Reusable job: SonarQube code quality (bugs, code smells, hotspots in OUR code)
+# Used by: portal-ui.yml, functions.yml
+# Runs only when variable runSonar = 'true'.
+# Needs (variable group "hruc-ci-secrets"):
+#   SONAR_HOST_URL, SONAR_TOKEN (secret), SONAR_ORG (SonarQube Cloud only)
+# One Sonar project per component, so the pipelines don't overwrite each other.
+# =====================================================================
+parameters:
+  - name: projectKey
+    type: string
+  - name: projectName
+    type: string
+  - name: sources           # comma-separated folders, relative to repo root
+    type: string
+  - name: tests
+    type: string
+    default: ''
+
+jobs:
+  - job: SonarScan
+    displayName: Code quality (SonarQube)
+    condition: eq(variables['runSonar'], 'true')
+    pool:
+      vmImage: ubuntu-24.04
+    steps:
+      - checkout: self
+        fetchDepth: 0
+
+      - bash: |
+          set -euo pipefail
+          extra=()
+          if [ -n "${SONAR_ORG:-}" ] && [[ "$SONAR_ORG" != '$('* ]]; then
+            extra+=("-Dsonar.organization=$SONAR_ORG")
+          fi
+          if [ -n "${{ parameters.tests }}" ]; then
+            extra+=("-Dsonar.tests=${{ parameters.tests }}")
+            extra+=("-Dsonar.test.inclusions=**/tests/**,**/*.test.ts,**/*.test.tsx,**/test_*.py")
+          fi
+
+          # Scanner cache must be writable by the agent user (not /opt/sonar-scanner)
+          mkdir -p "$(Agent.TempDirectory)/sonar-home"
+
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e SONAR_HOST_URL="$SONAR_HOST_URL" \
+            -e SONAR_TOKEN="$SONAR_TOKEN" \
+            -e SONAR_USER_HOME=/sonar-home \
+            -v "$(Agent.TempDirectory)/sonar-home:/sonar-home" \
+            -v "$(Build.SourcesDirectory):/usr/src" \
+            sonarsource/sonar-scanner-cli:latest \
+            -Dsonar.projectKey=${{ parameters.projectKey }} \
+            "-Dsonar.projectName=${{ parameters.projectName }}" \
+            -Dsonar.projectVersion=$(Build.BuildNumber) \
+            -Dsonar.working.directory=/sonar-home/scannerwork \
+            -Dsonar.sources=${{ parameters.sources }} \
+            "-Dsonar.exclusions=**/tests/**,**/*.test.ts,**/*.test.tsx,**/test_*.py,**/node_modules/**,**/dist/**,**/.vite/**,**/.python_packages/**,**/*.md" \
+            -Dsonar.python.version=3.11 \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.qualitygate.timeout=300 \
+            "${extra[@]}"
+        displayName: SonarQube scan + Quality Gate
+        env:
+          SONAR_HOST_URL: $(SONAR_HOST_URL)
+          SONAR_TOKEN: $(SONAR_TOKEN)
+          SONAR_ORG: $(SONAR_ORG)
+        continueOnError: true   # report-only until the first results are reviewed

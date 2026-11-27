@@ -1,0 +1,24 @@
+{
+  "featureFlag": "usecase.staffing.enabled",
+  "workflow": {
+    "name": "staffing-request",
+    "version": "1"
+  },
+  "agents": {
+    "intake": {
+      "enabled": true
+    },
+    "financeReview": {
+      "enabled": true
+    },
+    "clarification": {
+      "enabled": true
+    },
+    "committeeBrief": {
+      "enabled": true
+    },
+    "urgentRouteSummary": {
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "SQL_SERVER_NAME": "sql-dashboard-dev-uks-001.database.windows.net",
+  "SQL_DATABASE_NAME": "sqldb-dashboard-dev",
+  "sql_connectionString": "Server=tcp:sql-dashboard-dev-uks-001.database.windows.net,1433;Initial Catalog=sqldb-dashboard-dev;Persist Security Info=False;User ID=dashboardadmin;Password=Ghost@Rider;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;",
+  "GRAPH_SENDMAIL_URL": "https://graph.microsoft.com/v1.0/users/noreply_agencystaffing_test@hruc.ac.uk/sendMail"
+}

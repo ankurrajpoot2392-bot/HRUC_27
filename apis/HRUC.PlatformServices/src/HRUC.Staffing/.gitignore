@@ -1,0 +1,11 @@
+# Azure Functions local configuration — contains database credentials, never commit.
+local.settings.json
+
+# Build output
+bin/
+obj/
+
+# Rider / VS / VS Code
+.idea/
+.vs/
+*.user

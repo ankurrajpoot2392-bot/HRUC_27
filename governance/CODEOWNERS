@@ -1,0 +1,12 @@
+# Replace teams with your organisation's actual Git/ADO groups.
+/apps/portal-ui/                         @frontend-team
+/services/use-cases/staffing-request/    @staffing-team
+/services/use-cases/budget-approval/     @finance-team
+/services/platform/                      @platform-team
+/packages/                               @platform-team
+/mcp/                                    @ai-platform-team
+/infra/                                  @platform-team
+/data/                                   @data-platform-team
+/config/                                 @architecture-team
+/evaluation/                             @ai-platform-team
+/governance/                             @architecture-team

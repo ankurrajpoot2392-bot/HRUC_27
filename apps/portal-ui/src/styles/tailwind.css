@@ -1,0 +1,11 @@
+/* Keep the existing screens' base styles while introducing Tailwind utilities. */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("../") important;
+
+@theme {
+  --color-brand-deep: #35134f;
+  --color-brand-purple: #503995;
+  --color-brand-mint: #9fe3cf;
+  --color-brand-yellow: #fff17b;
+}

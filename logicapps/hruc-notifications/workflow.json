@@ -1,0 +1,568 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "actions": {
+      "Compose": {
+        "type": "Compose",
+        "inputs": "@triggerBody()",
+        "runAfter": {}
+      },
+      "Response_-_Accepted": {
+        "type": "Response",
+        "kind": "Http",
+        "inputs": {
+          "statusCode": 202,
+          "body": {
+            "requestId": "@{coalesce(triggerBody()?['templateData']?['requestId'], triggerBody()?['requestId'], '')}",
+            "status": "Accepted",
+            "message": "Notification emails are being sent.",
+            "runId": "@{workflow()?['run']?['name']}"
+          }
+        },
+        "runAfter": {
+          "Compose": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Try": {
+        "type": "Scope",
+        "actions": {
+          "Compose_-_Finance_Email": {
+            "type": "Compose",
+            "inputs": "@replace(replace(replace(replace(replace(replace(outputs('Compose_-_Finance_Template')?['Body'], '{{RequestId}}', string(coalesce(triggerBody()?['templateData']?['requestId'], triggerBody()?['requestId'], ''))), '{{DescriptionLink}}', string(coalesce(triggerBody()?['templateData']?['descriptionLink'], triggerBody()?['descriptionLink'], ''))), '{{College}}', string(coalesce(triggerBody()?['templateData']?['college'], triggerBody()?['college'], ''))), '{{Department}}', string(coalesce(triggerBody()?['templateData']?['department'], triggerBody()?['department'], ''))), '{{RequesterName}}', string(coalesce(triggerBody()?['templateData']?['requesterName'], triggerBody()?['requesterName'], ''))), '{{ExternalRate}}', if(empty(string(coalesce(triggerBody()?['templateData']?['externalRate'], triggerBody()?['externalRate'], ''))), 'N/A', if(empty(string(coalesce(triggerBody()?['templateData']?['rateUnit'], triggerBody()?['rateUnit'], ''))), string(coalesce(triggerBody()?['templateData']?['externalRate'], triggerBody()?['externalRate'], '')), concat(string(coalesce(triggerBody()?['templateData']?['externalRate'], triggerBody()?['externalRate'], '')), ' per ', string(coalesce(triggerBody()?['templateData']?['rateUnit'], triggerBody()?['rateUnit'], ''))))))",
+            "runAfter": {
+              "Condition_-_Has_Attachment": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Select_-_Finance_Recipients": {
+            "type": "Select",
+            "inputs": {
+              "from": "@triggerBody()?['to']",
+              "select": {
+                "emailAddress": {
+                  "address": "@{item()}"
+                }
+              }
+            },
+            "runAfter": {
+              "Compose_-_Finance_Subject": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "HTTP_-_Send_finance_email": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@appsetting('GRAPH_SENDMAIL_URL')",
+              "method": "POST",
+              "headers": {
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "message": {
+                  "subject": "@{outputs('Compose_-_Finance_Subject')}",
+                  "body": {
+                    "contentType": "HTML",
+                    "content": "@{variables('EmailBody')}"
+                  },
+                  "toRecipients": "@body('Select_-_Finance_Recipients')",
+                  "ccRecipients": "@body('Select_-_Finance_Cc_Recipients')",
+                  "attachments": "@variables('Attachments')"
+                },
+                "saveToSentItems": false
+              },
+              "authentication": {
+                "type": "ManagedServiceIdentity",
+                "audience": "https://graph.microsoft.com"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Select_-_Finance_Cc_Recipients": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Get_Finance_Template": {
+            "type": "ServiceProvider",
+            "inputs": {
+              "parameters": {
+                "query": "SELECT TOP 1 [Subject], [Body], [AttachmentName], [ParametersJson]\nFROM [config].[Template]\nWHERE [ApplicationName] = 'TemporaryStaffing'\n  AND [TemplateKey] = '@{coalesce(triggerBody()?['templateKey'], triggerBody()?['template']?['to'])}'\n  AND [TemplateType] = 'Email'\n  AND [IsActive] = 1\n  AND [Environment] IN ('All', 'Dev')\nORDER BY [Version] DESC"
+              },
+              "serviceProviderConfiguration": {
+                "connectionName": "sql",
+                "operationId": "executeQuery",
+                "serviceProviderId": "/serviceProviders/sql"
+              }
+            }
+          },
+          "Compose_-_Finance_Template": {
+            "type": "Compose",
+            "inputs": "@   first(first(body('Get_Finance_Template')))",
+            "runAfter": {
+              "Get_Finance_Template": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Compose_-_Finance_Subject": {
+            "type": "Compose",
+            "inputs": "@variables('Subject')",
+            "runAfter": {
+              "For_each_-_Template_parameter": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Select_-_Finance_Cc_Recipients": {
+            "type": "Select",
+            "inputs": {
+              "from": "@coalesce(triggerBody()?['cc'], json('[]'))",
+              "select": {
+                "emailAddress": {
+                  "address": "@{item()}"
+                }
+              }
+            },
+            "runAfter": {
+              "Select_-_Finance_Recipients": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Condition_-_Has_Attachment": {
+            "type": "If",
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@empty(coalesce(triggerBody()?['attachments'], json('[]')))",
+                    "@false"
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "For_each_-_Attachment": {
+                "type": "Foreach",
+                "foreach": "@triggerBody()?['attachments']",
+                "actions": {
+                  "Condition": {
+                    "type": "If",
+                    "expression": {
+                      "and": [
+                        {
+                          "equals": [
+                            "@if(empty(items('For_each_-_Attachment')?['url']), true, false)",
+                            true
+                          ]
+                        }
+                      ]
+                    },
+                    "actions": {
+                      "Get_Attachment_From_Payload": {
+                        "type": "AppendToArrayVariable",
+                        "inputs": {
+                          "name": "Attachments",
+                          "value": {
+                            "@@odata.type": "#microsoft.graph.fileAttachment",
+                            "name": "@{items('For_each_-_Attachment')?['fileName']}",
+                            "contentType": "@{items('For_each_-_Attachment')?['contentType']}",
+                            "contentBytes": "@{items('For_each_-_Attachment')?['contentBase64']}"
+                          }
+                        }
+                      }
+                    },
+                    "else": {
+                      "actions": {
+                        "HTTP_-_Read_attachment_blob": {
+                          "type": "Http",
+                          "inputs": {
+                            "uri": "@first(split(items('For_each_-_Attachment')?['url'], '?'))",
+                            "method": "GET",
+                            "headers": {
+                              "x-ms-version": "2021-08-06"
+                            },
+                            "authentication": {
+                              "type": "ManagedServiceIdentity",
+                              "audience": "https://storage.azure.com/"
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "contentTransfer": {
+                              "transferMode": "Chunked"
+                            }
+                          }
+                        },
+                        "Get_Attachment_From_Url": {
+                          "type": "AppendToArrayVariable",
+                          "inputs": {
+                            "name": "Attachments",
+                            "value": {
+                              "@@odata.type": "#microsoft.graph.fileAttachment",
+                              "name": "@{coalesce(items('For_each_-_Attachment')?['fileName'], last(split(first(split(items('For_each_-_Attachment')?['url'], '?')), '/')))}",
+                              "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                              "contentBytes": "@{body('HTTP_-_Read_attachment_blob')?['$content']}"
+                            }
+                          },
+                          "runAfter": {
+                            "HTTP_-_Read_attachment_blob": [
+                              "SUCCEEDED"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "actions": {}
+            },
+            "runAfter": {
+              "Compose_-_Finance_Template": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Set_variable_-_EmailBody": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "EmailBody",
+              "value": "@{outputs('Compose_-_Finance_Email')}"
+            },
+            "runAfter": {
+              "Compose_-_Finance_Email": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "For_each_-_Template_parameter": {
+            "type": "Foreach",
+            "foreach": "@json(coalesce(outputs('Compose_-_Finance_Template')?['ParametersJson'], '[]'))",
+            "actions": {
+              "Set_variable_-_Fill_parameter": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "EmailBody",
+                  "value": "@outputs('Compose_-_Fill_EmailBody')"
+                },
+                "runAfter": {
+                  "Compose_-_Fill_Subject": [
+                    "SUCCEEDED"
+                  ]
+                }
+              },
+              "Compose_-_Fill_EmailBody": {
+                "type": "Compose",
+                "inputs": "@replace(variables('EmailBody'), concat('{{', items('For_each_-_Template_parameter'), '}}'), string(coalesce(triggerBody()?['templateData']?[items('For_each_-_Template_parameter')], triggerBody()?[items('For_each_-_Template_parameter')], '')))"
+              },
+              "Compose_-_Fill_Subject": {
+                "type": "Compose",
+                "inputs": "@replace(variables('Subject'), concat('{{', items('For_each_-_Template_parameter'), '}}'), string(coalesce(triggerBody()?['templateData']?[items('For_each_-_Template_parameter')], triggerBody()?[items('For_each_-_Template_parameter')], '')))",
+                "runAfter": {
+                  "Compose_-_Fill_EmailBody": [
+                    "SUCCEEDED"
+                  ]
+                }
+              },
+              "Set_variable_-_Fill_Subject": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "Subject",
+                  "value": "@{outputs('Compose_-_Fill_Subject')}"
+                },
+                "runAfter": {
+                  "Set_variable_-_Fill_parameter": [
+                    "SUCCEEDED"
+                  ]
+                }
+              }
+            },
+            "runAfter": {
+              "Set_variable_-_EmailSubject": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "concurrency": {
+                "repetitions": 1
+              }
+            }
+          },
+          "Set_variable_-_EmailSubject": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "Subject",
+              "value": "@outputs('Compose_-_Finance_Template')?['Subject']"
+            },
+            "runAfter": {
+              "Set_variable_-_EmailBody": [
+                "SUCCEEDED"
+              ]
+            }
+          }
+        },
+        "runAfter": {
+          "Initialize_variable_-_EmailSubject": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Catch": {
+        "type": "Scope",
+        "actions": {
+          "Filter_-_Failed_Steps": {
+            "type": "Query",
+            "inputs": {
+              "from": "@result('Try')",
+              "where": "@equals(item()?['status'], 'Failed')"
+            }
+          },
+          "Compose_-_Error_Details": {
+            "type": "Compose",
+            "inputs": {
+              "workflow": "@{workflow()?['name']}",
+              "runId": "@{workflow()?['run']?['name']}",
+              "requestId": "@{triggerBody()?['requestId']}",
+              "failedStep": "@{first(body('Filter_-_Failed_Steps'))?['name']}",
+              "errorCode": "@{first(body('Filter_-_Failed_Steps'))?['code']}",
+              "statusCode": "@{first(body('Filter_-_Failed_Steps'))?['outputs']?['statusCode']}",
+              "errorMessage": "@{first(body('Filter_-_Failed_Steps'))?['error']?['message']}",
+              "failedAtUtc": "@{utcNow()}"
+            },
+            "runAfter": {
+              "Filter_-_Failed_Steps": [
+                "SUCCEEDED"
+              ]
+            },
+            "trackedProperties": {
+              "requestId": "@{action()?['inputs']?['requestId']}",
+              "failedStep": "@{action()?['inputs']?['failedStep']}",
+              "statusCode": "@{action()?['inputs']?['statusCode']}",
+              "errorCode": "@{action()?['inputs']?['errorCode']}",
+              "errorMessage": "@{action()?['inputs']?['errorMessage']}"
+            }
+          },
+          "Terminate_-_Failed": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "NotificationFailed",
+                "message": "@concat('Failed step: ', outputs('Compose_-_Error_Details')?['failedStep'])"
+              }
+            },
+            "runAfter": {
+              "Compose_-_Error_Details": [
+                "TIMEDOUT",
+                "FAILED",
+                "SUCCEEDED"
+              ]
+            }
+          }
+        },
+        "runAfter": {
+          "Try": [
+            "FAILED",
+            "TIMEDOUT"
+          ]
+        }
+      },
+      "Initialize_variable_-_EmailSubject": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "Attachments",
+              "type": "array",
+              "value": []
+            },
+            {
+              "name": "EmailBody",
+              "type": "string"
+            },
+            {
+              "name": "Subject",
+              "type": "string"
+            }
+          ]
+        },
+        "runAfter": {
+          "Response_-_Accepted": [
+            "SUCCEEDED"
+          ]
+        }
+      }
+    },
+    "outputs": {},
+    "triggers": {
+      "When_an_HTTP_request_is_received": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "templateKey": {
+                "type": "string"
+              },
+              "to": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cc": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fileName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "contentType": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "contentBase64": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "templateData": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "college": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "department": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "requesterName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "hrucCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "externalRate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rateUnit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "approvedFromDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "approvedToDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "returnReason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rejectionReason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "descriptionLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reportDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "startDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "endDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "kind": "stateful"
+}

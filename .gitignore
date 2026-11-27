@@ -1,0 +1,49 @@
+# Build output
+dist/
+build/
+bin/
+obj/
+coverage/
+.pytest_cache/
+__pycache__/
+*.pyc
+node_modules/
+
+# Local settings / secrets
+.env
+apps/portal-ui/.env.development
+.env.*
+!.env.example
+!apps/portal-ui/.env.development
+!apps/portal-ui/.env.production
+local.settings.json
+*.secrets.json
+
+.local/
+.vscode/
+__azurite_db_blob__.json
+__azurite_db_blob_extent__.json
+__azurite_db_queue__.json
+__azurite_db_queue_extent__.json
+__azurite_db_table__.json
+__blobstorage__/
+
+# IDE / OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Test/evaluation generated results
+evaluation/results/*
+!evaluation/results/README.md

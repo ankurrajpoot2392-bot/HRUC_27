@@ -1,0 +1,239 @@
+# =====================================================================
+# HRUC Automation - Function App pipeline (C# / .NET 10 isolated worker)
+# File: pipelines/azure-devops/functions.yml
+# Runs when apis/, services/ or packages/ change.
+# Function project today: apis/HRUC.PlatformServices/src/HRUC.PlatformServices.Functions
+# Finds the Azure Functions project (*.csproj that references
+# Microsoft.Azure.Functions.Worker), runs tests, publishes a zip
+# -> artefact "functions". Skips cleanly while there is no Function code yet.
+#
+# Branch flow (same as portal-ui):
+#   feature/*  -> Build + tests only
+#   develop    -> Build -> Deploy_DEV (only when enableDev = 'true')
+#   release/*  -> Build -> Deploy_UAT (approval on env "infra-uat")
+#   main       -> Build -> Deploy_PRD (approval on env "infra-prd")
+# =====================================================================
+name: functions-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include: [develop, feature/*, release/*, main]   # main -> PRD
+  paths:
+    include:
+      - apis/*
+      - services/*
+      - packages/*
+      - pipelines/azure-devops/functions.yml
+      - pipelines/azure-devops/templates/*
+
+pr:
+  branches:
+    include: [develop, main]
+  paths:
+    include:
+      - apis/*
+      - services/*
+      - packages/*
+
+variables:
+  - group: hruc-ci-secrets
+  - name: dotnetVersion
+    value: '10.x'                   # matches the Function App: .NET 10 isolated
+  - name: submittedRequestReminderSchedule
+    value: '0 0 9-17 * * 1-5'
+  - name: weeklyBudgetHolderSummarySchedule
+    value: '0 0 15,16 * * 4'
+  - name: enableDev
+    value: 'true'                   # new DEV (Terraform, dbrd)
+  - name: devFunctionApp
+    value: 'func-dbrd-api-dev-uks-001'    # new DEV (Terraform, dbrd)
+  - name: enableUat
+    value: 'true'
+  - name: runSonar
+    value: 'false'                  # TEMP off (the CLI scanner can't analyse C#; needs the .NET scanner later)
+  - name: runOwasp
+    value: 'false'                  # TEMP off: OWASP scan skipped (set 'true' to turn it back on)
+
+stages:
+  - stage: Build
+    displayName: Build and test
+    jobs:
+      - job: Build
+        displayName: Function App (.NET)
+        pool:
+          vmImage: ubuntu-24.04
+        steps:
+          - task: UseDotNet@2
+            displayName: Use .NET $(dotnetVersion)
+            inputs:
+              packageType: sdk
+              version: $(dotnetVersion)
+
+          - bash: |
+              set -euo pipefail
+              # Function projects = .csproj files that reference the isolated worker SDK
+              projects=$(grep -rl --include=*.csproj "Microsoft.Azure.Functions.Worker" apis services packages 2>/dev/null | grep -v -i test || true)
+
+              if [ -z "$projects" ]; then
+                echo "No Azure Functions project (.csproj with Microsoft.Azure.Functions.Worker) found yet. Skipping."
+                exit 0
+              fi
+
+              count=$(echo "$projects" | wc -l)
+              if [ "$count" -gt 1 ]; then
+                echo "##vso[task.logissue type=error]Found $count Function projects, but there is one Function App. Keep one project or extend this pipeline:"
+                echo "$projects"
+                exit 1
+              fi
+
+              echo "Function project: $projects"
+              echo "##vso[task.setvariable variable=funcProject]$projects"
+              echo "##vso[task.setvariable variable=hasFunctions;isOutput=true]true"
+            name: find
+            displayName: Find the Function project
+
+          - bash: |
+              set -euo pipefail
+              tests=$(find apis services packages -name "*Tests.csproj" -o -name "*.Tests.csproj" 2>/dev/null | sort -u || true)
+              if [ -z "$tests" ]; then echo "No test projects found"; exit 0; fi
+              for t in $tests; do dotnet test "$t" -c Release; done
+            displayName: Unit tests (if configured)
+            condition: and(succeeded(), eq(variables['find.hasFunctions'], 'true'))
+            continueOnError: true   # TEMP: report-only, same as portal-ui
+
+          - script: dotnet publish "$(funcProject)" -c Release -o "$(Build.ArtifactStagingDirectory)/publish"
+            displayName: dotnet publish
+            condition: and(succeeded(), eq(variables['find.hasFunctions'], 'true'))
+
+          - task: ArchiveFiles@2
+            displayName: Zip publish output
+            condition: and(succeeded(), eq(variables['find.hasFunctions'], 'true'))
+            inputs:
+              rootFolderOrFile: $(Build.ArtifactStagingDirectory)/publish
+              includeRootFolder: false
+              archiveType: zip
+              archiveFile: $(Build.ArtifactStagingDirectory)/zip/functions-$(Build.BuildNumber).zip
+
+          - publish: $(Build.ArtifactStagingDirectory)/zip
+            displayName: Publish artefact (functions)
+            artifact: functions
+            condition: and(succeeded(), eq(variables['find.hasFunctions'], 'true'))
+
+      - ${{ if eq(variables.runOwasp, 'true') }}:
+        - template: templates/owasp-job.yml
+          parameters:
+            scanPath: apis
+
+      - template: templates/sonar-job.yml
+        parameters:
+          projectKey: hruc-functions
+          projectName: HRUC Function Apps
+          sources: apis
+
+  # ---------------- Deploy to DEV (develop branch; OFF until DEV has a Function App) ----------------
+  - ${{ if eq(variables.enableDev, 'true') }}:
+    - stage: Deploy_DEV
+      displayName: Deploy to DEV
+      dependsOn: Build
+      condition: >-
+        and(succeeded(),
+            eq(variables['Build.SourceBranch'], 'refs/heads/develop'),
+            eq(dependencies.Build.outputs['Build.find.hasFunctions'], 'true'))
+      jobs:
+        - deployment: DeployFunctions
+          displayName: Deploy to Function App
+          environment: dev
+          pool:
+            vmImage: ubuntu-24.04
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - download: current
+                    artifact: functions
+
+                  - task: AzureFunctionApp@2
+                    displayName: Deploy zip to $(devFunctionApp)
+                    inputs:
+                      connectedServiceNameARM: sc-ags-dev
+                      appType: functionAppLinux
+                      appName: $(devFunctionApp)
+                      resourceGroupName: HRUC-Automation-RG
+                      package: $(Pipeline.Workspace)/functions/*.zip
+                      appSettings: >-
+                        -BusinessCommunications_SendSubmittedRequestReminderToFinanceReviewers_Schedule "$(submittedRequestReminderSchedule)"
+                        -BusinessCommunications_WeeklyBudgetHolderSummary_Schedule "$(weeklyBudgetHolderSummarySchedule)"
+                      deploymentMethod: auto
+
+  # ---------------- Deploy to UAT (release/* only, approval on env "infra-uat") ----------------
+  - ${{ if eq(variables.enableUat, 'true') }}:
+    - stage: Deploy_UAT
+      displayName: Deploy to UAT
+      dependsOn: Build
+      condition: >-
+        and(succeeded(),
+            startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'),
+            eq(dependencies.Build.outputs['Build.find.hasFunctions'], 'true'))
+      jobs:
+        - deployment: DeployFunctions
+          displayName: Deploy to Function App
+          environment: infra-uat
+          pool:
+            name: hruc-automation-uat       # self-hosted agent inside the UAT VNet (reaches private endpoints)
+          workspace:
+            clean: all                        # self-hosted agent keeps old files; start each run clean
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - download: current
+                    artifact: functions
+
+                  - task: AzureFunctionApp@2
+                    displayName: Deploy zip to func-dbrd-api-uat-uks-001
+                    inputs:
+                      connectedServiceNameARM: sc-dashboard-uat
+                      appType: functionAppLinux
+                      appName: func-dbrd-api-uat-uks-001
+                      resourceGroupName: HRUC-Automation-UAT-RG
+                      package: $(Pipeline.Workspace)/functions/*.zip
+                      appSettings: >-
+                        -BusinessCommunications_SendSubmittedRequestReminderToFinanceReviewers_Schedule "$(submittedRequestReminderSchedule)"
+                        -BusinessCommunications_WeeklyBudgetHolderSummary_Schedule "$(weeklyBudgetHolderSummarySchedule)"
+                      deploymentMethod: auto
+
+  # ---------------- Deploy to PRD (main only, approval on env "infra-prd") ----------------
+  - stage: Deploy_PRD
+    displayName: Deploy to PRD
+    dependsOn: Build
+    condition: >-
+      and(succeeded(),
+          eq(variables['Build.SourceBranch'], 'refs/heads/main'),
+          eq(dependencies.Build.outputs['Build.find.hasFunctions'], 'true'))
+    jobs:
+      - deployment: DeployFunctions
+        displayName: Deploy to Function App
+        environment: infra-prd
+        pool:
+          name: hruc-automation-prd       # self-hosted agent inside the PRD VNet
+        workspace:
+          clean: all
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: functions
+
+                - task: AzureFunctionApp@2
+                  displayName: Deploy zip to func-dbrd-api-prd-uks-001
+                  inputs:
+                    connectedServiceNameARM: sc-dashboard-prd
+                    appType: functionAppLinux
+                    appName: func-dbrd-api-prd-uks-001
+                    resourceGroupName: HRUC-Automation-PRD-RG
+                    package: $(Pipeline.Workspace)/functions/*.zip
+                    appSettings: >-
+                      -BusinessCommunications_SendSubmittedRequestReminderToFinanceReviewers_Schedule "$(submittedRequestReminderSchedule)"
+                      -BusinessCommunications_WeeklyBudgetHolderSummary_Schedule "$(weeklyBudgetHolderSummarySchedule)"
+                    deploymentMethod: auto

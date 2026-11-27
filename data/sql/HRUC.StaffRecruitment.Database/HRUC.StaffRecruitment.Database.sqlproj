@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build">
+  <Sdk Name="Microsoft.Build.Sql" Version="2.3.0" />
+  <PropertyGroup>
+    <Name>HRUC.StaffRecruitment.Database</Name>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.SqlAzureV12DatabaseSchemaProvider</DSP>
+    <ModelCollation>1033, CI</ModelCollation>
+    <ProjectGuid>A14206A6-C0B3-4910-9EA3-B6CBFBCAD1EF</ProjectGuid>
+  </PropertyGroup>
+  <ItemGroup>
+    <Build Remove="Scripts\PostDeployment\**\*.sql" />
+    <Build Remove="Scripts\Migrations\**\*.sql" />
+    <Build Include="Scripts\PostDeployment\Seed\21_Configuration.sql" />
+    <Build Include="Scripts\PostDeployment\Seed\22_Template.sql" />
+    <Build Include="Scripts\PostDeployment\Seed\23_ResponsibilityType.sql" />
+    <Build Include="Scripts\PostDeployment\Seed\24_LDCCResponsibilityAssignment.sql" />
+    <Build Include="Scripts\PostDeployment\Seed\26_PositionRate.sql" />
+    <Build Include="Scripts\PostDeployment\Seed\27_EstablishmentRateCardMapping.sql" />
+    <PostDeploy Include="Scripts\PostDeployment\PostDeployment.sql" />
+    <None Include="Scripts\PostDeployment\Seed\01_SecurityPrincipal.sql" />
+    <None Include="Scripts\PostDeployment\Seed\02_Role.sql" />
+    <None Include="Scripts\PostDeployment\Seed\03_Permission.sql" />
+    <None Include="Scripts\PostDeployment\Seed\04_PrincipalRole.sql" />
+    <None Include="Scripts\PostDeployment\Seed\05_RolePermission.sql" />
+    <None Include="Scripts\PostDeployment\Seed\10_StaffCategory.sql" />
+    <None Include="Scripts\PostDeployment\Seed\11_Department.sql" />
+    <None Include="Scripts\PostDeployment\Seed\12_Reason.sql" />
+    <None Include="Scripts\PostDeployment\Seed\13_CostCentre.sql" />
+    <None Include="Scripts\PostDeployment\Seed\14_Status.sql" />
+    <None Include="Scripts\PostDeployment\Seed\15_EstablishmentNumber.sql" />
+    <None Include="Scripts\PostDeployment\Seed\16_Position.sql" />
+    <None Include="Scripts\PostDeployment\Seed\17_Location.sql" />
+    <None Include="Scripts\PostDeployment\Seed\18_LocationDepartmentCostCentre.sql" />
+    <None Include="Scripts\PostDeployment\Seed\19_JobTitle.sql" />
+    <None Include="Scripts\PostDeployment\Seed\20_TypeOfStaff.sql" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,218 @@
+# =====================================================================
+# HRUC Automation - Database pipeline (SQL project -> dacpac)
+# File: pipelines/azure-devops/database.yml
+# Runs only when data/sql changes.
+# Build -> artefact "database" (.dacpac + publish profile)
+# Branch flow (same as portal-ui):
+#   feature/*  -> Build only
+#   develop    -> Build -> Deploy_DEV (automatic)
+#   release/*  -> Build -> Deploy_UAT (approval on env "infra-uat")
+#   main       -> Build -> Deploy_PRD (approval on env "infra-prd": PRD Approvers + HRUC)
+# Deploy = dacpac publish with the pipeline's Entra identity (service connection).
+# The task adds a temporary SQL firewall rule for the agent IP and removes it after.
+# No OWASP/Sonar: no third-party libraries, and T-SQL analysis needs
+# a paid Sonar edition.
+# =====================================================================
+name: database-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include: [develop, feature/*, release/*, main]   # main -> PRD
+  paths:
+    include:
+      - data/sql/*
+      - pipelines/azure-devops/database.yml
+
+pr:
+  branches:
+    include: [develop, main]
+  paths:
+    include:
+      - data/sql/*
+
+stages:
+  - stage: Build
+    displayName: Build
+    jobs:
+      - job: Build
+        displayName: Database (dacpac)
+        pool:
+          vmImage: windows-latest
+        steps:
+          - powershell: |
+              $ErrorActionPreference = 'Stop'
+              $out = "$(Build.ArtifactStagingDirectory)"
+              $projects = Get-ChildItem -Path data\sql -Recurse -Filter *.sqlproj |
+                Where-Object { $_.FullName -notmatch '\\(bin|obj|node_modules)\\' }
+
+              if (-not $projects) {
+                Write-Host "No database projects (*.sqlproj) found under data/sql. Skipping."
+                exit 0
+              }
+
+              foreach ($p in $projects) {
+                Write-Host "=== Building $($p.FullName) ==="
+                $content = Get-Content $p.FullName -Raw
+
+                if ($content -match 'Microsoft\.Build\.Sql') {
+                  # Modern SDK-style SQL project: dotnet build restores packages first
+                  Write-Host "SDK-style project (Microsoft.Build.Sql): using dotnet build"
+                  dotnet build $p.FullName -c Release
+                } else {
+                  # Classic Visual Studio (SSDT) SQL project
+                  Write-Host "Classic SSDT project: using MSBuild"
+                  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+                  $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+                  & $msbuild $p.FullName /restore /p:Configuration=Release /v:minimal
+                }
+                if ($LASTEXITCODE -ne 0) { throw "Database build failed: $($p.Name)" }
+
+                Get-ChildItem (Join-Path $p.DirectoryName 'bin\Release') -Recurse -Filter *.dacpac |
+                  Copy-Item -Destination $out
+                Get-ChildItem $p.DirectoryName -Filter *.publish.xml |
+                  Copy-Item -Destination $out
+              }
+
+              Write-Host "##vso[task.setvariable variable=hasDatabase]true"
+            displayName: Find and build database projects
+
+          - publish: $(Build.ArtifactStagingDirectory)
+            displayName: Publish artefact (database)
+            artifact: database
+            condition: and(succeeded(), eq(variables['hasDatabase'], 'true'))
+
+  # ---------------- Deploy to DEV (develop branch, automatic) ----------------
+  - stage: Deploy_DEV
+    displayName: Deploy to DEV
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+    jobs:
+      - deployment: DeployDatabase
+        displayName: Publish dacpac to DEV SQL
+        environment: dev
+        pool:
+          vmImage: windows-latest          # the SQL dacpac task runs on Windows agents only
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: database
+
+                - task: SqlAzureDacpacDeployment@1
+                  displayName: Publish dacpac to sqldb-dbrd-dev-uks-001
+                  inputs:
+                    azureSubscription: sc-ags-dev
+                    AuthenticationType: servicePrincipal     # Entra ID login as the pipeline identity
+                    ServerName: sql-dbrd-dev-uks-001.database.windows.net
+                    DatabaseName: sqldb-dbrd-dev-uks-001
+                    deployType: DacpacTask
+                    DeploymentAction: Publish
+                    DacpacFile: $(Pipeline.Workspace)/database/*.dacpac
+                    IpDetectionMethod: AutoDetect            # temporary firewall rule for the agent IP
+                    DeleteFirewallRule: true
+
+  # ---------------- Deploy to UAT (release/* only, approval on env "infra-uat") ----------------
+  # Runs on the self-hosted agent inside the UAT VNet: SQL is reached through its private endpoint,
+  # so no temporary firewall rule is needed. The agent is Linux, so instead of the Windows-only
+  # SqlAzureDacpacDeployment task we use the SqlPackage .NET tool with an Entra access token.
+  - stage: Deploy_UAT
+    displayName: Deploy to UAT
+    dependsOn: Build
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'))
+    jobs:
+      - deployment: DeployDatabase
+        displayName: Publish dacpac to UAT SQL
+        environment: infra-uat
+        pool:
+          name: hruc-automation-uat       # self-hosted agent inside the UAT VNet
+        workspace:
+          clean: all                        # self-hosted agent keeps old files; start each run clean
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: database
+
+                - task: UseDotNet@2
+                  displayName: Use .NET 8 SDK (for SqlPackage)
+                  inputs:
+                    packageType: sdk
+                    version: '8.x'
+
+                - task: AzureCLI@2
+                  displayName: Publish dacpac to sqldb-dbrd-uat-uks-001
+                  inputs:
+                    azureSubscription: sc-dashboard-uat
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      # SqlPackage = the command-line tool that deploys a dacpac
+                      dotnet tool update --global microsoft.sqlpackage >/dev/null 2>&1 || dotnet tool install --global microsoft.sqlpackage
+                      export PATH="$PATH:$HOME/.dotnet/tools"
+
+                      dacpac=$(ls "$(Pipeline.Workspace)"/database/*.dacpac | head -1)
+                      echo "Deploying: $dacpac"
+
+                      # Entra token of the pipeline identity (sc-dashboard-uat) for Azure SQL
+                      token=$(az account get-access-token --resource https://database.windows.net/ --query accessToken -o tsv)
+
+                      sqlpackage /Action:Publish \
+                        /SourceFile:"$dacpac" \
+                        /TargetServerName:sql-dbrd-uat-uks-001.database.windows.net \
+                        /TargetDatabaseName:sqldb-dbrd-uat-uks-001 \
+                        /AccessToken:"$token" \
+                        /p:BlockOnPossibleDataLoss=true
+
+  # ---------------- Deploy to PRD (main only, approval on env "infra-prd") ----------------
+  # Same as UAT, on the self-hosted agent inside the PRD VNet (pool hruc-automation-prd).
+  - stage: Deploy_PRD
+    displayName: Deploy to PRD
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: DeployDatabase
+        displayName: Publish dacpac to PRD SQL
+        environment: infra-prd
+        pool:
+          name: hruc-automation-prd       # self-hosted agent inside the PRD VNet
+        workspace:
+          clean: all
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: database
+
+                - task: UseDotNet@2
+                  displayName: Use .NET 8 SDK (for SqlPackage)
+                  inputs:
+                    packageType: sdk
+                    version: '8.x'
+
+                - task: AzureCLI@2
+                  displayName: Publish dacpac to sqldb-dbrd-prd-uks-001
+                  inputs:
+                    azureSubscription: sc-dashboard-prd
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      dotnet tool update --global microsoft.sqlpackage >/dev/null 2>&1 || dotnet tool install --global microsoft.sqlpackage
+                      export PATH="$PATH:$HOME/.dotnet/tools"
+
+                      dacpac=$(ls "$(Pipeline.Workspace)"/database/*.dacpac | head -1)
+                      echo "Deploying: $dacpac"
+
+                      # Entra token of the pipeline identity (sc-dashboard-prd) for Azure SQL
+                      token=$(az account get-access-token --resource https://database.windows.net/ --query accessToken -o tsv)
+
+                      sqlpackage /Action:Publish \
+                        /SourceFile:"$dacpac" \
+                        /TargetServerName:sql-dbrd-prd-uks-001.database.windows.net \
+                        /TargetDatabaseName:sqldb-dbrd-prd-uks-001 \
+                        /AccessToken:"$token" \
+                        /p:BlockOnPossibleDataLoss=true
